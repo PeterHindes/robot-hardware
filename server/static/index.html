@@ -1,0 +1,1254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>Robot Remote Control — Pixel 4a + UNO R4</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0d12;
+      --surface: #151922;
+      --surface-2: #1d2330;
+      --border: #2a3244;
+      --text: #eef2ff;
+      --muted: #9aa6c0;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+      min-height: 100dvh;
+      padding: 12px max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+
+    .app {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .topbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand h1 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: 0.01em;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .dot.warn { background: var(--warn); }
+    .dot.err { background: var(--danger); }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease, transform 60ms ease;
+    }
+
+    button:hover { background: #262e3f; border-color: #3c4861; }
+    button:active { transform: scale(0.98); }
+    button:focus-visible, input:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+
+    button.danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+    button.danger:hover { background: var(--danger-hover); }
+
+    button.chip {
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      border-radius: 999px;
+    }
+    button.chip.selected {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .main-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      min-width: 0;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      margin: 0;
+      color: var(--text);
+    }
+
+    .video-stage {
+      position: relative;
+      background: #05070a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      max-height: 62dvh;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .video-stage video,
+    .video-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #000;
+    }
+
+    .video-stage [hidden] { display: none !important; }
+
+    .hud-overlay {
+      position: absolute;
+      inset: 10px 10px auto 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(11, 13, 18, 0.78);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pulse-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: transform 90ms ease, background 90ms ease;
+    }
+
+    .pulse-dot.driving { background: var(--ok); }
+    .pulse-dot.flash {
+      background: #60a5fa;
+      transform: scale(1.45);
+      box-shadow: 0 0 10px #60a5fa;
+    }
+
+    .stats-row {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dpad-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 0 10px;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(72px, 92px));
+      grid-template-rows: repeat(3, minmax(64px, 80px));
+      gap: 10px;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .dpad-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      border-radius: 16px;
+      background: var(--surface-2);
+      border: 1px solid #334057;
+      color: var(--text);
+      font-weight: 700;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    .dpad-btn .arrow {
+      font-size: 1.45rem;
+      line-height: 1;
+    }
+
+    .dpad-btn .lbl {
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .dpad-btn.active {
+      background: var(--accent);
+      border-color: #93c5fd;
+      color: #fff;
+      box-shadow: 0 0 16px rgba(59, 130, 246, 0.45);
+      transform: scale(0.97);
+    }
+
+    .dpad-btn.active .lbl { color: #e0f2fe; }
+
+    .dpad-btn.stop-btn {
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.55);
+      color: #fecaca;
+    }
+    .dpad-btn.stop-btn:hover,
+    .dpad-btn.stop-btn.active {
+      background: var(--danger);
+      border-color: #fca5a5;
+      color: #fff;
+    }
+
+    .dpad-spacer { pointer-events: none; }
+
+    .hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .control-group {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .slider-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+      min-width: 0;
+    }
+
+    input[type="number"],
+    input[type="text"],
+    input:not([type]) {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font: inherit;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .subtext {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    details {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      padding: 10px 14px;
+    }
+
+    details.nested {
+      background: var(--surface-2);
+      padding: 8px 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.88rem;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    summary::-webkit-details-marker { display: none; }
+
+    summary::after {
+      content: "▾";
+      color: var(--muted);
+      transition: transform 150ms ease;
+    }
+    details[open] > summary::after {
+      transform: rotate(180deg);
+    }
+
+    .details-body {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.84rem;
+    }
+
+    .check-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .tools-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    pre#log {
+      background: #06080c;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      height: 190px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.75rem;
+      margin: 0;
+      color: #cbd5e1;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Robot Remote Control</h1>
+        <div class="badges">
+          <span class="badge"><span id="wsDot" class="dot warn"></span><span id="wsText">WS: Connecting</span></span>
+          <span class="badge"><span id="androidDot" class="dot err"></span><span id="androidText">Pixel 4a: Disconnected</span></span>
+          <span class="badge" id="topFps">0 FPS</span>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btnWebhook" class="primary" type="button">Connect Pixel 4a</button>
+        <button id="btnModeWebRtc" class="chip selected" type="button">WebRTC</button>
+        <button id="btnModeMjpeg" class="chip" type="button">MJPEG</button>
+        <button id="btnReconnectVid" type="button">Reconnect Video</button>
+      </div>
+    </header>
+
+    <main class="main-grid">
+      <section class="card" aria-label="Camera feed">
+        <div class="card-header">
+          <h2 class="card-title">Live Camera View</h2>
+          <span class="subtext" id="videoStatus">Initializing video...</span>
+        </div>
+        <div class="video-stage">
+          <video id="cam" autoplay playsinline muted></video>
+          <img id="camMjpeg" alt="Live robot camera MJPEG stream" hidden />
+          <div class="hud-overlay">
+            <div class="hud-pill">
+              <span id="pollDot" class="pulse-dot" title="Polling heartbeat"></span>
+              <span id="hudDir">STOP</span>
+            </div>
+            <div class="hud-pill" id="hudMotors">M1: 0 | M2: 0</div>
+          </div>
+        </div>
+        <div class="stats-row">
+          <span id="stats">Frames: 0 | FPS: 0 | - | Mean Luma: -</span>
+          <span id="boardStatus">Arduino: —</span>
+        </div>
+      </section>
+
+      <section class="card" aria-label="Drive controls">
+        <div class="card-header">
+          <h2 class="card-title">Drive Controls</h2>
+          <span class="subtext" id="pollReadout">Poll: 0.25 s (250 ms) | Polls: 0</span>
+        </div>
+
+        <div class="dpad-wrap">
+          <div class="dpad" role="group" aria-label="Robot movement directional pad">
+            <div class="dpad-spacer"></div>
+            <button id="btnUp" class="dpad-btn" type="button" data-dir="up" aria-label="Forward">
+              <span class="arrow">▲</span>
+              <span class="lbl">Forward</span>
+            </button>
+            <div class="dpad-spacer"></div>
+
+            <button id="btnLeft" class="dpad-btn" type="button" data-dir="left" aria-label="Turn Left">
+              <span class="arrow">◀</span>
+              <span class="lbl">Left</span>
+            </button>
+            <button id="btnStop" class="dpad-btn stop-btn" type="button" aria-label="Emergency Stop">
+              <span class="arrow">■</span>
+              <span class="lbl">Stop</span>
+            </button>
+            <button id="btnRight" class="dpad-btn" type="button" data-dir="right" aria-label="Turn Right">
+              <span class="arrow">▶</span>
+              <span class="lbl">Right</span>
+            </button>
+
+            <div class="dpad-spacer"></div>
+            <button id="btnDown" class="dpad-btn" type="button" data-dir="down" aria-label="Backward">
+              <span class="arrow">▼</span>
+              <span class="lbl">Back</span>
+            </button>
+            <div class="dpad-spacer"></div>
+          </div>
+          <div class="hint">Hold Arrow Keys / WASD or press &amp; hold arrows · Space / Esc = Stop</div>
+        </div>
+
+        <div class="control-group">
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="pollRange">Polling Interval (seconds)</label>
+              <span id="pollBadge">0.25 s (250 ms) · Watchdog 625 ms</span>
+            </div>
+            <div class="slider-controls">
+              <input id="pollRange" type="range" min="0.05" max="2.00" step="0.05" value="0.25" />
+              <input id="pollInput" type="number" min="0.05" max="5.00" step="0.05" value="0.25" style="width:78px" aria-label="Polling interval in seconds" />
+            </div>
+            <div class="presets">
+              <span class="subtext">Presets:</span>
+              <button class="chip preset-poll" type="button" data-sec="0.10">0.10s</button>
+              <button class="chip preset-poll selected" type="button" data-sec="0.25">0.25s</button>
+              <button class="chip preset-poll" type="button" data-sec="0.50">0.50s</button>
+              <button class="chip preset-poll" type="button" data-sec="1.00">1.00s</button>
+            </div>
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="driveSpeed">Drive Speed (PWM)</label>
+              <span id="driveSpeedVal">200</span>
+            </div>
+            <input id="driveSpeed" type="range" min="60" max="255" step="5" value="200" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="turnSpeed">Turn Speed (PWM)</label>
+              <span id="turnSpeedVal">180</span>
+            </div>
+            <input id="turnSpeed" type="range" min="60" max="255" step="5" value="180" />
+          </div>
+
+          <details class="nested">
+            <summary>Motor Calibration &amp; Vision</summary>
+            <div class="details-body">
+              <div class="check-row">
+                <label><input id="swapMotors" type="checkbox" /> Swap M1 / M2</label>
+                <label><input id="invertM1" type="checkbox" /> Invert M1</label>
+                <label><input id="invertM2" type="checkbox" /> Invert M2</label>
+              </div>
+              <div class="check-row">
+                <label><input id="faceDetectToggle" type="checkbox" /> Face Detection Vision (sends LED ON/OFF)</label>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <details>
+      <summary>Engineering Tools, Serial Console &amp; OTA Firmware</summary>
+      <div class="details-body">
+        <div class="tools-row">
+          <button type="button" onclick="sendCmd('PING')">PING</button>
+          <button type="button" onclick="sendCmd('INFO')">INFO</button>
+          <button type="button" class="danger" onclick="emergencyStop()">STOP</button>
+          <button type="button" onclick="sendCmd('LED ON')">LED ON</button>
+          <button type="button" onclick="sendCmd('LED OFF')">LED OFF</button>
+          <button type="button" onclick="sendCmd('BLINK 200')">BLINK 200ms</button>
+          <button type="button" onclick="sendCmd('STREAM ON')">STREAM ON</button>
+          <button type="button" onclick="sendCmd('STREAM OFF')">STREAM OFF</button>
+        </div>
+        <div class="tools-row">
+          <input id="cmdInput" type="text" placeholder="Custom serial command (e.g. DRIVE 200 200 650)" style="flex:1; min-width:200px" />
+          <button type="button" onclick="sendCustomCmd()">Send</button>
+        </div>
+        <div class="tools-row">
+          <strong>Compile &amp; Flash OTA (UNO R4):</strong>
+          <label class="subtext">Ver <input id="ver" type="text" value="2.0.0" style="width:76px" /></label>
+          <label class="subtext">Blink <input id="bms" type="number" value="500" style="width:78px" /> ms</label>
+          <button type="button" class="primary" onclick="compileAndPush()">Compile &amp; Flash UNO R4</button>
+        </div>
+        <div class="tools-row" style="justify-content:space-between;">
+          <span class="subtext">Serial &amp; Event Log</span>
+          <button type="button" onclick="document.getElementById('log').textContent=''">Clear Log</button>
+        </div>
+        <pre id="log"></pre>
+      </div>
+    </details>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'robot_rc_prefs_v1';
+    const els = {
+      wsDot: document.getElementById('wsDot'),
+      wsText: document.getElementById('wsText'),
+      androidDot: document.getElementById('androidDot'),
+      androidText: document.getElementById('androidText'),
+      topFps: document.getElementById('topFps'),
+      videoStatus: document.getElementById('videoStatus'),
+      cam: document.getElementById('cam'),
+      camMjpeg: document.getElementById('camMjpeg'),
+      pollDot: document.getElementById('pollDot'),
+      hudDir: document.getElementById('hudDir'),
+      hudMotors: document.getElementById('hudMotors'),
+      stats: document.getElementById('stats'),
+      boardStatus: document.getElementById('boardStatus'),
+      pollReadout: document.getElementById('pollReadout'),
+      pollBadge: document.getElementById('pollBadge'),
+      pollRange: document.getElementById('pollRange'),
+      pollInput: document.getElementById('pollInput'),
+      driveSpeed: document.getElementById('driveSpeed'),
+      driveSpeedVal: document.getElementById('driveSpeedVal'),
+      turnSpeed: document.getElementById('turnSpeed'),
+      turnSpeedVal: document.getElementById('turnSpeedVal'),
+      swapMotors: document.getElementById('swapMotors'),
+      invertM1: document.getElementById('invertM1'),
+      invertM2: document.getElementById('invertM2'),
+      faceDetectToggle: document.getElementById('faceDetectToggle'),
+      btnModeWebRtc: document.getElementById('btnModeWebRtc'),
+      btnModeMjpeg: document.getElementById('btnModeMjpeg'),
+      btnReconnectVid: document.getElementById('btnReconnectVid'),
+      btnWebhook: document.getElementById('btnWebhook'),
+      btnUp: document.getElementById('btnUp'),
+      btnDown: document.getElementById('btnDown'),
+      btnLeft: document.getElementById('btnLeft'),
+      btnRight: document.getElementById('btnRight'),
+      btnStop: document.getElementById('btnStop'),
+      log: document.getElementById('log'),
+    };
+
+    function addLog(t) {
+      const ts = new Date().toLocaleTimeString([], { hour12: false });
+      els.log.textContent += `[${ts}] ${t}\n`;
+      if (els.log.textContent.length > 24000) {
+        els.log.textContent = els.log.textContent.slice(-16000);
+      }
+      els.log.scrollTop = els.log.scrollHeight;
+    }
+
+    function loadPrefs() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function savePrefs() {
+      const prefs = {
+        pollSec: getPollSeconds(),
+        driveSpeed: parseInt(els.driveSpeed.value, 10),
+        turnSpeed: parseInt(els.turnSpeed.value, 10),
+        swapMotors: els.swapMotors.checked,
+        invertM1: els.invertM1.checked,
+        invertM2: els.invertM2.checked,
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
+      } catch {}
+    }
+
+    // --- Polling & Drive State ---
+    let pollIntervalMs = 250;
+    let pollTimer = null;
+    let clientPollCount = 0;
+    let pulseTimeout = null;
+
+    const heldKeys = new Set();
+    const heldPointers = new Map(); // pointerId -> dir
+
+    function clampNum(n, lo, hi, fallback) {
+      const v = Number(n);
+      if (!Number.isFinite(v)) return fallback;
+      return Math.max(lo, Math.min(hi, v));
+    }
+
+    function getPollSeconds() {
+      return clampNum(els.pollInput.value, 0.05, 5.0, 0.25);
+    }
+
+    function computeWatchdogMs(ms) {
+      return Math.min(5000, Math.max(350, Math.round(ms * 2.5)));
+    }
+
+    function updatePollInterval(secRaw, persist = true) {
+      const sec = Math.round(clampNum(secRaw, 0.05, 5.0, 0.25) * 100) / 100;
+      pollIntervalMs = Math.round(sec * 1000);
+      els.pollInput.value = sec.toFixed(2);
+      els.pollRange.value = Math.min(2.0, sec).toFixed(2);
+      const ttl = computeWatchdogMs(pollIntervalMs);
+      els.pollBadge.textContent = `${sec.toFixed(2)} s (${pollIntervalMs} ms) · Watchdog ${ttl} ms`;
+      els.pollReadout.textContent = `Poll: ${sec.toFixed(2)} s (${pollIntervalMs} ms) | Polls: ${clientPollCount}`;
+
+      document.querySelectorAll('.preset-poll').forEach((btn) => {
+        const bSec = Number(btn.dataset.sec);
+        btn.classList.toggle('selected', Math.abs(bSec - sec) < 0.005);
+      });
+
+      if (persist) savePrefs();
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+        pollTimer = setInterval(sendActiveDriveTick, pollIntervalMs);
+      }
+    }
+
+    function pulseHeartbeat(driving) {
+      els.pollDot.classList.toggle('driving', driving);
+      els.pollDot.classList.add('flash');
+      clearTimeout(pulseTimeout);
+      pulseTimeout = setTimeout(() => els.pollDot.classList.remove('flash'), 110);
+    }
+
+    function getActiveDirs() {
+      const dirs = new Set();
+      if (heldKeys.has('up')) dirs.add('up');
+      if (heldKeys.has('down')) dirs.add('down');
+      if (heldKeys.has('left')) dirs.add('left');
+      if (heldKeys.has('right')) dirs.add('right');
+      for (const dir of heldPointers.values()) dirs.add(dir);
+      return dirs;
+    }
+
+    function computeDriveVector(dirs) {
+      const up = dirs.has('up');
+      const down = dirs.has('down');
+      const left = dirs.has('left');
+      const right = dirs.has('right');
+
+      const fwdAxis = (up ? 1 : 0) - (down ? 1 : 0);
+      const turnAxis = (right ? 1 : 0) - (left ? 1 : 0);
+
+      const drvSpd = parseInt(els.driveSpeed.value, 10);
+      const trnSpd = parseInt(els.turnSpeed.value, 10);
+
+      let m1 = 0;
+      let m2 = 0;
+      let action = 'STOP';
+
+      if (fwdAxis !== 0 && turnAxis === 0) {
+        m1 = fwdAxis * drvSpd;
+        m2 = fwdAxis * drvSpd;
+        action = fwdAxis > 0 ? 'FORWARD' : 'BACKWARD';
+      } else if (fwdAxis === 0 && turnAxis !== 0) {
+        m1 = turnAxis * trnSpd;
+        m2 = -turnAxis * trnSpd;
+        action = turnAxis > 0 ? 'RIGHT' : 'LEFT';
+      } else if (fwdAxis !== 0 && turnAxis !== 0) {
+        const inner = Math.round(drvSpd * 0.35);
+        if (turnAxis < 0) {
+          m1 = fwdAxis * inner;
+          m2 = fwdAxis * drvSpd;
+          action = (fwdAxis > 0 ? 'FWD' : 'BACK') + ' + LEFT';
+        } else {
+          m1 = fwdAxis * drvSpd;
+          m2 = fwdAxis * inner;
+          action = (fwdAxis > 0 ? 'FWD' : 'BACK') + ' + RIGHT';
+        }
+      }
+
+      if (els.swapMotors.checked) {
+        const tmp = m1;
+        m1 = m2;
+        m2 = tmp;
+      }
+      if (els.invertM1.checked) m1 = -m1;
+      if (els.invertM2.checked) m2 = -m2;
+
+      return { m1, m2, action };
+    }
+
+    function syncButtonVisuals(dirs) {
+      els.btnUp.classList.toggle('active', dirs.has('up'));
+      els.btnDown.classList.toggle('active', dirs.has('down'));
+      els.btnLeft.classList.toggle('active', dirs.has('left'));
+      els.btnRight.classList.toggle('active', dirs.has('right'));
+    }
+
+    function updateHud(action, m1, m2) {
+      els.hudDir.textContent = action;
+      els.hudMotors.textContent = `M1: ${m1} | M2: ${m2}`;
+      els.pollDot.classList.toggle('driving', m1 !== 0 || m2 !== 0);
+    }
+
+    function dispatchDrive(m1, m2, ttlMs, action) {
+      clientPollCount += 1;
+      const sec = (pollIntervalMs / 1000).toFixed(2);
+      els.pollReadout.textContent = `Poll: ${sec} s (${pollIntervalMs} ms) | Polls: ${clientPollCount}`;
+      updateHud(action, m1, m2);
+      pulseHeartbeat(m1 !== 0 || m2 !== 0);
+
+      const payload = m1 === 0 && m2 === 0
+        ? { type: 'stop' }
+        : { type: 'drive', m1, m2, ttl_ms: ttlMs, action };
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      } else {
+        const url = payload.type === 'stop' ? '/api/stop' : '/api/drive';
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+      }
+    }
+
+    function sendActiveDriveTick() {
+      const dirs = getActiveDirs();
+      syncButtonVisuals(dirs);
+      const { m1, m2, action } = computeDriveVector(dirs);
+      if (m1 === 0 && m2 === 0) {
+        stopPollingLoop(true);
+        return;
+      }
+      dispatchDrive(m1, m2, computeWatchdogMs(pollIntervalMs), action);
+    }
+
+    function startPollingLoop() {
+      if (pollTimer !== null) clearInterval(pollTimer);
+      sendActiveDriveTick();
+      pollTimer = setInterval(sendActiveDriveTick, pollIntervalMs);
+    }
+
+    function stopPollingLoop(sendStopCmd) {
+      if (pollTimer !== null) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      if (sendStopCmd) {
+        dispatchDrive(0, 0, 0, 'STOP');
+      } else {
+        updateHud('STOP', 0, 0);
+      }
+    }
+
+    function reconcileDriveInputs(wasDrivingBefore) {
+      const dirs = getActiveDirs();
+      syncButtonVisuals(dirs);
+      const { m1, m2 } = computeDriveVector(dirs);
+      if (m1 === 0 && m2 === 0) {
+        stopPollingLoop(wasDrivingBefore || pollTimer !== null);
+      } else {
+        startPollingLoop();
+      }
+    }
+
+    function emergencyStop() {
+      heldKeys.clear();
+      heldPointers.clear();
+      syncButtonVisuals(new Set());
+      stopPollingLoop(true);
+    }
+
+    // --- Pointer D-Pad Handlers ---
+    [els.btnUp, els.btnDown, els.btnLeft, els.btnRight].forEach((btn) => {
+      const dir = btn.dataset.dir;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const wasActive = pollTimer !== null;
+        heldPointers.set(e.pointerId, dir);
+        try { btn.setPointerCapture(e.pointerId); } catch {}
+        reconcileDriveInputs(wasActive);
+      });
+
+      const releasePointer = (e) => {
+        if (!heldPointers.has(e.pointerId)) return;
+        const wasActive = pollTimer !== null;
+        heldPointers.delete(e.pointerId);
+        reconcileDriveInputs(wasActive);
+      };
+
+      btn.addEventListener('pointerup', releasePointer);
+      btn.addEventListener('pointercancel', releasePointer);
+      btn.addEventListener('lostpointercapture', releasePointer);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
+
+    els.btnStop.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      emergencyStop();
+    });
+
+    // --- Keyboard Handlers ---
+    const KEY_TO_DIR = {
+      ArrowUp: 'up',
+      KeyW: 'up',
+      ArrowDown: 'down',
+      KeyS: 'down',
+      ArrowLeft: 'left',
+      KeyA: 'left',
+      ArrowRight: 'right',
+      KeyD: 'right',
+    };
+
+    function isTextEntryTarget(el) {
+      if (!el) return false;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const type = (el.type || 'text').toLowerCase();
+        return !['range', 'checkbox', 'radio', 'button', 'submit', 'reset'].includes(type);
+      }
+      return Boolean(el.isContentEditable);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (isTextEntryTarget(document.activeElement)) return;
+      if (e.code === 'Space' || e.code === 'Escape') {
+        e.preventDefault();
+        emergencyStop();
+        return;
+      }
+      const dir = KEY_TO_DIR[e.code];
+      if (!dir) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      const wasActive = pollTimer !== null;
+      heldKeys.add(dir);
+      reconcileDriveInputs(wasActive);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const dir = KEY_TO_DIR[e.code];
+      if (!dir || !heldKeys.has(dir)) return;
+      const wasActive = pollTimer !== null;
+      heldKeys.delete(dir);
+      reconcileDriveInputs(wasActive);
+    });
+
+    window.addEventListener('blur', () => {
+      if (heldKeys.size > 0 || heldPointers.size > 0 || pollTimer !== null) {
+        emergencyStop();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && (heldKeys.size > 0 || heldPointers.size > 0 || pollTimer !== null)) {
+        emergencyStop();
+      }
+    });
+
+    // --- Preferences & UI Wiring ---
+    els.pollRange.addEventListener('input', () => updatePollInterval(els.pollRange.value));
+    els.pollInput.addEventListener('change', () => updatePollInterval(els.pollInput.value));
+    document.querySelectorAll('.preset-poll').forEach((btn) => {
+      btn.addEventListener('click', () => updatePollInterval(btn.dataset.sec));
+    });
+
+    els.driveSpeed.addEventListener('input', () => {
+      els.driveSpeedVal.textContent = els.driveSpeed.value;
+      savePrefs();
+    });
+    els.turnSpeed.addEventListener('input', () => {
+      els.turnSpeedVal.textContent = els.turnSpeed.value;
+      savePrefs();
+    });
+    [els.swapMotors, els.invertM1, els.invertM2].forEach((cb) => {
+      cb.addEventListener('change', savePrefs);
+    });
+
+    els.faceDetectToggle.addEventListener('change', async () => {
+      try {
+        const r = await fetch('/api/vision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ face_detect: els.faceDetectToggle.checked }),
+        });
+        const res = await r.json();
+        addLog(`Vision face_detect = ${res.face_detect}`);
+      } catch (e) {
+        addLog(`Vision toggle error: ${e}`);
+      }
+    });
+
+    // Apply saved preferences on load
+    const prefs = loadPrefs();
+    if (prefs.driveSpeed) {
+      els.driveSpeed.value = clampNum(prefs.driveSpeed, 60, 255, 200);
+      els.driveSpeedVal.textContent = els.driveSpeed.value;
+    }
+    if (prefs.turnSpeed) {
+      els.turnSpeed.value = clampNum(prefs.turnSpeed, 60, 255, 180);
+      els.turnSpeedVal.textContent = els.turnSpeed.value;
+    }
+    els.swapMotors.checked = Boolean(prefs.swapMotors);
+    els.invertM1.checked = Boolean(prefs.invertM1);
+    els.invertM2.checked = Boolean(prefs.invertM2);
+    updatePollInterval(prefs.pollSec ?? 0.25, false);
+
+    // --- WebSocket Hub ---
+    let ws = null;
+    let wsReconnectTimer = null;
+
+    function connectWs() {
+      clearTimeout(wsReconnectTimer);
+      const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      ws = new WebSocket(`${proto}${location.host}/ws`);
+
+      ws.onopen = () => {
+        els.wsDot.className = 'dot ok';
+        els.wsText.textContent = 'WS: Connected';
+        ws.send(JSON.stringify({ type: 'hello', role: 'dashboard' }));
+      };
+
+      ws.onmessage = (e) => {
+        let d;
+        try { d = JSON.parse(e.data); } catch { return; }
+
+        if (d.type === 'android_connected') {
+          els.androidDot.className = d.connected ? 'dot ok' : 'dot err';
+          els.androidText.textContent = d.connected ? 'Pixel 4a: Connected' : 'Pixel 4a: Disconnected';
+          if (typeof d.face_detect === 'boolean') {
+            els.faceDetectToggle.checked = d.face_detect;
+          }
+          if (d.status && d.status.fw) {
+            els.boardStatus.textContent = `Arduino: ${d.status.board || 'Connected'} (v${d.status.fw})`;
+          }
+        } else if (d.type === 'status') {
+          const fw = d.fw || '—';
+          const board = d.board || 'Arduino';
+          els.boardStatus.textContent = `${board} · v${fw}`;
+        } else if (d.type === 'vision_state') {
+          els.faceDetectToggle.checked = Boolean(d.face_detect);
+        } else if (d.type === 'serial_rx') {
+          addLog(`RX << ${d.line}`);
+        } else if (d.type === 'flash_progress') {
+          addLog(`FLASH: ${d.status}`);
+        } else if (d.type === 'webrtc_state') {
+          addLog(`Phone WebRTC: ${d.state}`);
+        } else if (d.type === 'error') {
+          addLog(`ERR: ${d.msg}`);
+        }
+      };
+
+      ws.onclose = () => {
+        els.wsDot.className = 'dot err';
+        els.wsText.textContent = 'WS: Reconnecting...';
+        wsReconnectTimer = setTimeout(connectWs, 1500);
+      };
+
+      ws.onerror = () => {
+        els.wsDot.className = 'dot warn';
+      };
+    }
+
+    connectWs();
+
+    // --- Video Viewer (WebRTC primary + MJPEG fallback) ---
+    let videoMode = 'webrtc';
+    let viewerPc = null;
+
+    function setVideoMode(mode) {
+      videoMode = mode;
+      els.btnModeWebRtc.classList.toggle('selected', mode === 'webrtc');
+      els.btnModeMjpeg.classList.toggle('selected', mode === 'mjpeg');
+
+      if (mode === 'mjpeg') {
+        closeViewerPc();
+        els.cam.hidden = true;
+        els.camMjpeg.hidden = false;
+        els.camMjpeg.src = `/api/stream.mjpeg?t=${Date.now()}`;
+        els.videoStatus.textContent = 'MJPEG Stream';
+      } else {
+        els.camMjpeg.hidden = true;
+        els.camMjpeg.removeAttribute('src');
+        els.cam.hidden = false;
+        startViewerWebRtc();
+      }
+    }
+
+    function closeViewerPc() {
+      if (viewerPc) {
+        try { viewerPc.close(); } catch {}
+        viewerPc = null;
+      }
+      els.cam.srcObject = null;
+    }
+
+    async function startViewerWebRtc() {
+      closeViewerPc();
+      if (typeof RTCPeerConnection === 'undefined') {
+        addLog('WebRTC unsupported in this browser; switching to MJPEG');
+        setVideoMode('mjpeg');
+        return;
+      }
+      els.videoStatus.textContent = 'Connecting WebRTC...';
+      try {
+        const pc = new RTCPeerConnection();
+        viewerPc = pc;
+        pc.addTransceiver('video', { direction: 'recvonly' });
+        pc.ontrack = (ev) => {
+          if (els.cam.srcObject !== ev.streams[0]) {
+            els.cam.srcObject = ev.streams[0];
+          }
+          els.videoStatus.textContent = 'WebRTC Live';
+        };
+        pc.onconnectionstatechange = () => {
+          if (pc !== viewerPc) return;
+          els.videoStatus.textContent = `WebRTC: ${pc.connectionState}`;
+          if (pc.connectionState === 'failed') {
+            addLog('Viewer WebRTC failed; falling back to MJPEG');
+            setVideoMode('mjpeg');
+          }
+        };
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        await new Promise((resolve) => {
+          if (pc.iceGatheringState === 'complete') return resolve();
+          const timer = setTimeout(resolve, 1500);
+          pc.onicegatheringstatechange = () => {
+            if (pc.iceGatheringState === 'complete') {
+              clearTimeout(timer);
+              resolve();
+            }
+          };
+        });
+
+        const resp = await fetch('/api/webrtc/viewer', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sdp: pc.localDescription.sdp, type: pc.localDescription.type }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const answer = await resp.json();
+        if (pc === viewerPc) {
+          await pc.setRemoteDescription(answer);
+        }
+      } catch (e) {
+        addLog(`Viewer WebRTC error: ${e}; using MJPEG`);
+        setVideoMode('mjpeg');
+      }
+    }
+
+    els.btnModeWebRtc.addEventListener('click', () => setVideoMode('webrtc'));
+    els.btnModeMjpeg.addEventListener('click', () => setVideoMode('mjpeg'));
+    els.btnReconnectVid.addEventListener('click', () => setVideoMode(videoMode));
+    startViewerWebRtc();
+
+    // --- Engineering & OTA Actions ---
+    els.btnWebhook.addEventListener('click', async () => {
+      addLog('Sending webhook to Pixel 4a...');
+      try {
+        const r = await fetch('/api/webhook/connect', { method: 'POST' });
+        addLog('Webhook: ' + JSON.stringify(await r.json()));
+      } catch (e) {
+        addLog('Webhook failed: ' + e);
+      }
+    });
+
+    async function sendCmd(cmd) {
+      if (!cmd) return;
+      addLog('TX >> ' + cmd);
+      await fetch('/api/serial', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cmd }),
+      });
+    }
+
+    function sendCustomCmd() {
+      const inp = document.getElementById('cmdInput');
+      const cmd = inp.value.trim();
+      if (!cmd) return;
+      sendCmd(cmd);
+      inp.value = '';
+    }
+
+    document.getElementById('cmdInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendCustomCmd();
+      }
+    });
+
+    async function compileAndPush() {
+      const version = document.getElementById('ver').value;
+      const blink_ms = parseInt(document.getElementById('bms').value, 10);
+      addLog(`Compiling v${version} (${blink_ms}ms)...`);
+      const r = await fetch('/api/firmware/compile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version, blink_ms, auto_flash: true }),
+      });
+      addLog('Compile/Push: ' + JSON.stringify(await r.json()));
+    }
+
+    setInterval(async () => {
+      try {
+        const m = await (await fetch('/api/metrics')).json();
+        els.topFps.textContent = `${m.fps} FPS`;
+        els.stats.textContent = `Frames: ${m.frame_count} | FPS: ${m.fps} | ${m.width}x${m.height} | Mean Luma: ${m.mean_luma}`;
+      } catch {}
+    }, 500);
+  </script>
+</body>
+</html>

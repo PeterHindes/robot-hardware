@@ -15,6 +15,7 @@ class VisionProcessor:
     def __init__(self) -> None:
         cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
         self.face_cascade = cv2.CascadeClassifier(cascade_path)
+        self.face_detect_enabled: bool = False
         self.face_visible: Optional[bool] = None
         self._miss_streak: int = 0
         self.last_face_count: int = 0
@@ -24,6 +25,9 @@ class VisionProcessor:
         Process a single RGB frame and optionally return a serial command to send.
         Returns: (annotated_rgb, serial_cmd_or_none)
         """
+        if not self.face_detect_enabled:
+            return img_rgb, None
+
         out = img_rgb.copy()
         gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
 

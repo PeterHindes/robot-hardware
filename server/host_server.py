@@ -3,26 +3,28 @@
 Robot Hardware Host Server
 - WebSocket hub (/ws) for Android OTG Hub <-> Host Compute & Dashboard
 - WebRTC receiver (aiortc) for live camera frames from Pixel 4a
+- MJPEG stream fallback (/api/stream.mjpeg) & JPEG snapshot (/api/frame.jpg)
+- Remote drive control (/api/drive, /api/stop, and WS drive/stop with disconnect safety)
 - Firmware compiler & OTA push over WebSocket + HTTP (/firmware/<name>)
-- Web Dashboard (/) & REST API (/api/...)
+- Web Dashboard (/) served from server/static/index.html
 """
 
 import asyncio
+import io
 import json
 import logging
 import os
-import subprocess
+import shutil
 import time
 from pathlib import Path
 from typing import Any, Optional
 
 from aiohttp import web, WSMsgType, ClientSession, ClientTimeout
-from aiortc import RTCPeerConnection, RTCSessionDescription, RTCIceCandidate, RTCConfiguration, RTCIceServer, VideoStreamTrack
+from aiortc import RTCPeerConnection, RTCSessionDescription, RTCConfiguration, RTCIceServer, VideoStreamTrack
 from aiortc.sdp import candidate_from_sdp
 from av import VideoFrame
 import numpy as np
 from PIL import Image
-import io
 
 from vision import VisionProcessor
 
@@ -31,10 +33,16 @@ log = logging.getLogger("host_server")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SERVER_DIR = Path(__file__).resolve().parent
+STATIC_DIR = SERVER_DIR / "static"
+INDEX_HTML_PATH = STATIC_DIR / "index.html"
 FIRMWARE_CACHE = SERVER_DIR / "firmware_cache"
 FIRMWARE_CACHE.mkdir(parents=True, exist_ok=True)
 
-ARDUINO_CLI = "/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli"
+ARDUINO_CLI = (
+    os.environ.get("ARDUINO_CLI")
+    or shutil.which("arduino-cli")
+    or "/Applications/Arduino IDE.app/Contents/Resources/app/lib/backend/resources/arduino-cli"
+)
 SKETCH_DIR = ROOT_DIR / "arduino-firmware" / "nano_controller"
 
 HOST_PORT = int(os.environ.get("HOST_PORT", "8765"))
@@ -42,6 +50,14 @@ PUBLIC_HOST = os.environ.get("PUBLIC_HOST", "peters-macbook-pro-2.tail26777b.ts.
 ANDROID_WEBHOOK_URL = os.environ.get(
     "ANDROID_WEBHOOK_URL", "http://pixel-4a.tail26777b.ts.net:8766/connect"
 )
+
+
+def _clamp_int(val: Any, lo: int, hi: int, default: int = 0) -> int:
+    try:
+        n = int(val)
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, n))
 
 
 class HostHub:
@@ -63,6 +79,16 @@ class HostHub:
         self.mean_luma: float = 0.0
         self.last_android_status: dict[str, Any] = {}
 
+        self.drive_state: dict[str, Any] = {
+            "m1": 0,
+            "m2": 0,
+            "action": "STOP",
+            "ttl_ms": 0,
+            "poll_count": 0,
+            "updated_at": 0.0,
+        }
+        self.drive_owner_ws: Optional[web.WebSocketResponse] = None
+
     async def broadcast_dashboards(self, payload: dict[str, Any]) -> None:
         if not self.dashboards:
             return
@@ -81,6 +107,42 @@ class HostHub:
             return False
         await self.android_ws.send_str(json.dumps(payload))
         return True
+
+    async def apply_drive(
+        self,
+        m1: Any,
+        m2: Any,
+        ttl_ms: Any = 650,
+        action: str = "",
+        owner_ws: Optional[web.WebSocketResponse] = None,
+    ) -> dict[str, Any]:
+        c_m1 = _clamp_int(m1, -255, 255, 0)
+        c_m2 = _clamp_int(m2, -255, 255, 0)
+        c_ttl = _clamp_int(ttl_ms, 100, 5000, 650)
+
+        if c_m1 == 0 and c_m2 == 0:
+            cmd = "STOP"
+            act = action or "STOP"
+            eff_ttl = 0
+            self.drive_owner_ws = None
+        else:
+            cmd = f"DRIVE {c_m1} {c_m2} {c_ttl}"
+            act = action or "DRIVE"
+            eff_ttl = c_ttl
+            if owner_ws is not None:
+                self.drive_owner_ws = owner_ws
+
+        sent = await self.send_to_android({"type": "serial_cmd", "cmd": cmd})
+        self.drive_state = {
+            "m1": c_m1,
+            "m2": c_m2,
+            "action": act,
+            "ttl_ms": eff_ttl,
+            "poll_count": int(self.drive_state.get("poll_count", 0)) + 1,
+            "updated_at": round(time.time(), 3),
+        }
+        await self.broadcast_dashboards({"type": "drive_state", **self.drive_state, "sent": sent})
+        return {"ok": sent, "cmd": cmd, "drive": self.drive_state}
 
     def on_video_frame(self, img_rgb: np.ndarray) -> None:
         """
@@ -110,7 +172,7 @@ class HostHub:
 
 
 class AnnotatedVideoTrack(VideoStreamTrack):
-    """Emits the latest OpenCV-annotated RGB frame over WebRTC to the browser dashboard."""
+    """Emits the latest RGB frame over WebRTC to the browser dashboard."""
     kind = "video"
 
     async def recv(self) -> VideoFrame:
@@ -156,7 +218,21 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                         "type": "android_connected",
                         "connected": hub.android_ws is not None and not hub.android_ws.closed,
                         "status": hub.last_android_status,
+                        "drive_state": hub.drive_state,
+                        "face_detect": hub.vision.face_detect_enabled,
                     }))
+
+            elif mtype == "drive":
+                await hub.apply_drive(
+                    data.get("m1", 0),
+                    data.get("m2", 0),
+                    data.get("ttl_ms", 650),
+                    action=str(data.get("action", "")),
+                    owner_ws=ws,
+                )
+
+            elif mtype == "stop":
+                await hub.apply_drive(0, 0, action="STOP", owner_ws=None)
 
             elif mtype == "serial_cmd":
                 ok = await hub.send_to_android(data)
@@ -185,6 +261,11 @@ async def handle_ws(request: web.Request) -> web.WebSocketResponse:
                 hub.android_pc = None
         else:
             hub.dashboards.discard(ws)
+            if ws is hub.drive_owner_ws and (
+                hub.drive_state.get("m1", 0) != 0 or hub.drive_state.get("m2", 0) != 0
+            ):
+                log.info("Active drive dashboard disconnected; sending STOP")
+                await hub.apply_drive(0, 0, action="STOP", owner_ws=None)
 
     return ws
 
@@ -265,10 +346,37 @@ async def handle_api_serial(request: web.Request) -> web.Response:
     return web.json_response({"ok": ok, "cmd": cmd})
 
 
+async def handle_api_drive(request: web.Request) -> web.Response:
+    body = await request.json()
+    res = await hub.apply_drive(
+        body.get("m1", 0),
+        body.get("m2", 0),
+        body.get("ttl_ms", 650),
+        action=str(body.get("action", "")),
+    )
+    return web.json_response(res)
+
+
+async def handle_api_stop(request: web.Request) -> web.Response:
+    res = await hub.apply_drive(0, 0, action="STOP")
+    return web.json_response(res)
+
+
+async def handle_api_vision(request: web.Request) -> web.Response:
+    body = await request.json()
+    if "face_detect" in body:
+        hub.vision.face_detect_enabled = bool(body["face_detect"])
+    await hub.broadcast_dashboards({
+        "type": "vision_state",
+        "face_detect": hub.vision.face_detect_enabled,
+    })
+    return web.json_response({"ok": True, "face_detect": hub.vision.face_detect_enabled})
+
+
 async def handle_api_compile_push(request: web.Request) -> web.Response:
     body = await request.json()
-    version = str(body.get("version", "1.4.0"))
-    blink_ms = int(body.get("blink_ms", 250))
+    version = str(body.get("version", "2.0.0"))
+    blink_ms = int(body.get("blink_ms", 500))
     auto_flash = bool(body.get("auto_flash", True))
 
     out_dir = ROOT_DIR / "arduino-firmware" / "dist" / f"unor4_v{version}"
@@ -349,6 +457,50 @@ async def handle_frame_jpg(request: web.Request) -> web.Response:
     return web.Response(body=buf.getvalue(), content_type="image/jpeg")
 
 
+async def handle_stream_mjpeg(request: web.Request) -> web.StreamResponse:
+    resp = web.StreamResponse(
+        status=200,
+        headers={
+            "Content-Type": "multipart/x-mixed-replace; boundary=frame",
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+        },
+    )
+    await resp.prepare(request)
+    last_frame_sent = -1
+    placeholder: Optional[bytes] = None
+
+    try:
+        while True:
+            rgb = hub.latest_annotated_rgb
+            if rgb is not None and hub.frame_count != last_frame_sent:
+                last_frame_sent = hub.frame_count
+                buf = io.BytesIO()
+                Image.fromarray(rgb).save(buf, format="JPEG", quality=75)
+                jpg = buf.getvalue()
+            elif rgb is None:
+                if placeholder is None:
+                    buf = io.BytesIO()
+                    Image.new("RGB", (640, 360), (16, 18, 24)).save(buf, format="JPEG", quality=70)
+                    placeholder = buf.getvalue()
+                jpg = placeholder
+                await asyncio.sleep(0.2)
+            else:
+                await asyncio.sleep(0.05)
+                continue
+
+            header = (
+                b"--frame\r\n"
+                b"Content-Type: image/jpeg\r\n"
+                + f"Content-Length: {len(jpg)}\r\n\r\n".encode("ascii")
+            )
+            await resp.write(header + jpg + b"\r\n")
+            await asyncio.sleep(0.05)
+    except (asyncio.CancelledError, ConnectionResetError, Exception):
+        pass
+    return resp
+
+
 async def handle_webrtc_viewer(request: web.Request) -> web.Response:
     body = await request.json()
     offer = RTCSessionDescription(sdp=body["sdp"], type=body["type"])
@@ -384,129 +536,9 @@ async def handle_metrics(request: web.Request) -> web.Response:
         "height": hub.video_height,
         "mean_luma": round(hub.mean_luma, 1),
         "android_status": hub.last_android_status,
+        "drive": hub.drive_state,
+        "face_detect": hub.vision.face_detect_enabled,
     })
-
-
-DASHBOARD_HTML = """<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Robot Hardware Host Hub</title>
-  <style>
-    body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 20px; }
-    .grid { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(360px, 1.3fr); gap: 16px; max-width: 1280px; }
-    @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: #1c1c1e; border-radius: 12px; padding: 16px; border: 1px solid #333; min-width: 0; }
-    video { width: 100%; border-radius: 8px; background: #000; min-height: 280px; max-height: 480px; object-fit: contain; display: block; }
-    button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 8px 12px; cursor: pointer; margin: 2px; }
-    input { background: #2c2c2e; color: #fff; border: 1px solid #444; border-radius: 6px; padding: 7px 10px; }
-    pre { background: #000; padding: 10px; border-radius: 8px; height: 240px; overflow-y: auto; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; margin-top: 12px; }
-  </style>
-</head>
-<body>
-  <h2>Robot Hardware Host Hub (WebRTC + WebSocket + OTA DFU)</h2>
-  <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
-    <span id="conn">Connecting...</span>
-    <button onclick="triggerWebhook()">Connect Pixel 4a (Webhook)</button>
-  </div>
-  <div class="grid">
-    <div class="card">
-      <h3>Live WebRTC Camera Feed (OpenCV Annotated)</h3>
-      <video id="cam" autoplay playsinline muted></video>
-      <p id="stats">FPS: 0 | Resolution: - | Mean Luma: -</p>
-    </div>
-    <div class="card">
-      <h3>Arduino UNO R4 Minima Control & Firmware</h3>
-      <div>
-        <button onclick="sendCmd('PING')">PING</button>
-        <button onclick="sendCmd('INFO')">INFO</button>
-        <button onclick="sendCmd('LED ON')">LED ON</button>
-        <button onclick="sendCmd('LED OFF')">LED OFF</button>
-        <button onclick="sendCmd('BLINK 100')">BLINK 100ms</button>
-        <button onclick="sendCmd('BLINK 500')">BLINK 500ms</button>
-        <button onclick="sendCmd('STREAM ON')">STREAM ON</button>
-        <button onclick="sendCmd('STREAM OFF')">STREAM OFF</button>
-      </div>
-      <div style="margin-top:10px;">
-        <input id="cmdInput" placeholder="Custom command..." style="width:70%" />
-        <button onclick="sendCmd(document.getElementById('cmdInput').value)">Send</button>
-      </div>
-      <div style="margin-top:12px;">
-        <strong>Compile & Flash OTA:</strong>
-        <input id="ver" value="1.4.0" style="width:70px" />
-        <input id="bms" value="200" style="width:70px" /> ms
-        <button onclick="compileAndPush()">Compile & Flash UNO R4</button>
-      </div>
-      <pre id="log"></pre>
-    </div>
-  </div>
-  <script>
-    const logEl = document.getElementById('log');
-    function addLog(t) { logEl.textContent += t + '\\n'; logEl.scrollTop = logEl.scrollHeight; }
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
-    ws.onopen = () => ws.send(JSON.stringify({type:'hello', role:'dashboard'}));
-    ws.onmessage = (e) => {
-      const d = JSON.parse(e.data);
-      if (d.type === 'android_connected') {
-        document.getElementById('conn').textContent = d.connected ? 'Pixel 4a: CONNECTED' : 'Pixel 4a: DISCONNECTED';
-      } else if (d.type === 'serial_rx') {
-        addLog('RX << ' + d.line);
-      } else if (d.type === 'flash_progress') {
-        addLog('FLASH: ' + d.status);
-      }
-    };
-    async function triggerWebhook() {
-      addLog('Sending webhook to Pixel 4a...');
-      const r = await fetch('/api/webhook/connect', {method:'POST'});
-      addLog('Webhook: ' + JSON.stringify(await r.json()));
-    }
-    async function sendCmd(cmd) {
-      if (!cmd) return;
-      addLog('TX >> ' + cmd);
-      await fetch('/api/serial', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({cmd})});
-    }
-    async function compileAndPush() {
-      const version = document.getElementById('ver').value;
-      const blink_ms = parseInt(document.getElementById('bms').value, 10);
-      addLog('Compiling v' + version + ' (' + blink_ms + 'ms)...');
-      const r = await fetch('/api/firmware/compile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({version, blink_ms, auto_flash:true})});
-      addLog('Compile/Push: ' + JSON.stringify(await r.json()));
-    }
-    async function startViewerWebRtc() {
-      const pc = new RTCPeerConnection();
-      pc.addTransceiver('video', { direction: 'recvonly' });
-      pc.ontrack = (ev) => {
-        const video = document.getElementById('cam');
-        if (video.srcObject !== ev.streams[0]) {
-          video.srcObject = ev.streams[0];
-        }
-      };
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await new Promise((resolve) => {
-        if (pc.iceGatheringState === 'complete') return resolve();
-        pc.onicegatheringstatechange = () => {
-          if (pc.iceGatheringState === 'complete') resolve();
-        };
-      });
-      const resp = await fetch('/api/webrtc/viewer', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ sdp: pc.localDescription.sdp, type: pc.localDescription.type })
-      });
-      const answer = await resp.json();
-      await pc.setRemoteDescription(answer);
-    }
-    startViewerWebRtc().catch((e) => addLog('Viewer WebRTC error: ' + e));
-
-    setInterval(async () => {
-      const m = await (await fetch('/api/metrics')).json();
-      document.getElementById('stats').textContent = `Frames: ${m.frame_count} | FPS: ${m.fps} | ${m.width}x${m.height} | Mean Luma: ${m.mean_luma}`;
-    }, 500);
-  </script>
-</body>
-</html>
-"""
 
 
 async def trigger_android_webhook(start_webrtc: bool = True) -> dict[str, Any]:
@@ -529,14 +561,16 @@ async def handle_api_webhook_connect(request: web.Request) -> web.Response:
 
 
 async def handle_index(request: web.Request) -> web.Response:
-    return web.Response(text=DASHBOARD_HTML, content_type="text/html")
+    return web.FileResponse(INDEX_HTML_PATH)
 
 
 async def on_startup(app: web.Application) -> None:
     hub.loop = asyncio.get_running_loop()
+
     async def _delayed_webhook() -> None:
         await asyncio.sleep(0.5)
         await trigger_android_webhook(start_webrtc=True)
+
     asyncio.create_task(_delayed_webhook())
 
 
@@ -546,7 +580,7 @@ async def on_shutdown(app: web.Application) -> None:
     hub.pcs.clear()
 
 
-def main() -> None:
+def create_app() -> web.Application:
     app = web.Application()
     app.on_startup.append(on_startup)
     app.on_shutdown.append(on_shutdown)
@@ -554,13 +588,21 @@ def main() -> None:
     app.router.add_get("/ws", handle_ws)
     app.router.add_get("/api/metrics", handle_metrics)
     app.router.add_get("/api/frame.jpg", handle_frame_jpg)
+    app.router.add_get("/api/stream.mjpeg", handle_stream_mjpeg)
     app.router.add_post("/api/webrtc/viewer", handle_webrtc_viewer)
     app.router.add_post("/api/serial", handle_api_serial)
+    app.router.add_post("/api/drive", handle_api_drive)
+    app.router.add_post("/api/stop", handle_api_stop)
+    app.router.add_post("/api/vision", handle_api_vision)
     app.router.add_post("/api/webhook/connect", handle_api_webhook_connect)
     app.router.add_post("/api/firmware/compile", handle_api_compile_push)
     app.router.add_post("/api/firmware/upload", handle_api_upload_firmware)
     app.router.add_get("/firmware/{name}", handle_firmware_download)
+    return app
 
+
+def main() -> None:
+    app = create_app()
     log.info("Starting Robot Hardware Host Server on http://0.0.0.0:%d", HOST_PORT)
     web.run_app(app, host="0.0.0.0", port=HOST_PORT)
 
