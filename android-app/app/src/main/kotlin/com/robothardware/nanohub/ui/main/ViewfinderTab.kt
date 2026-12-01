@@ -33,11 +33,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.robothardware.nanohub.net.HostLinkManager
 import com.robothardware.nanohub.net.HostLinkState
+import com.robothardware.nanohub.usb.NanoHubController
+import com.robothardware.nanohub.usb.NanoHubState
 import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 
 @Composable
 fun ViewfinderTab(
+  state: NanoHubState,
+  controller: NanoHubController,
   hostState: HostLinkState,
   hostLink: HostLinkManager
 ) {
@@ -129,6 +133,12 @@ fun ViewfinderTab(
         }
       }
     }
+
+    RobotDriveControls(
+      state = state,
+      controller = controller,
+      compact = true
+    )
 
     Row(
       modifier = Modifier.fillMaxWidth(),

@@ -51,7 +51,9 @@ data class NanoTelemetry(
   val a0: Int = 0,
   val a1: Int = 0,
   val a2: Int = 0,
-  val a3: Int = 0
+  val a3: Int = 0,
+  val m1: Int = 0,
+  val m2: Int = 0
 )
 
 data class NanoHubState(
@@ -298,21 +300,32 @@ class NanoHubController(private val context: Context) {
     if (line.startsWith("{") && line.endsWith("}")) {
       try {
         val json = JSONObject(line)
-        if (json.optString("type") == "status") {
-          val telem = NanoTelemetry(
-            fwVersion = json.optString("fw", "—"),
-            board = json.optString("board", "—"),
-            mode = json.optString("mode", "BLINK"),
-            ledOn = json.optInt("led", 0) == 1,
-            blinkMs = json.optInt("blinkMs", 500),
-            streaming = json.optInt("stream", 0) == 1,
-            uptimeMs = json.optLong("uptimeMs", 0L),
-            a0 = json.optInt("a0", 0),
-            a1 = json.optInt("a1", 0),
-            a2 = json.optInt("a2", 0),
-            a3 = json.optInt("a3", 0)
-          )
-          _state.update { it.copy(telemetry = telem) }
+        when (json.optString("type")) {
+          "status" -> {
+            val telem = NanoTelemetry(
+              fwVersion = json.optString("fw", "—"),
+              board = json.optString("board", "—"),
+              mode = json.optString("mode", "BLINK"),
+              ledOn = json.optInt("led", 0) == 1,
+              blinkMs = json.optInt("blinkMs", 500),
+              streaming = json.optInt("stream", 0) == 1,
+              uptimeMs = json.optLong("uptimeMs", 0L),
+              a0 = json.optInt("a0", 0),
+              a1 = json.optInt("a1", 0),
+              a2 = json.optInt("a2", 0),
+              a3 = json.optInt("a3", 0),
+              m1 = json.optInt("m1", 0),
+              m2 = json.optInt("m2", 0)
+            )
+            _state.update { it.copy(telemetry = telem) }
+          }
+          "drive" -> {
+            val m1 = json.optInt("m1", 0)
+            val m2 = json.optInt("m2", 0)
+            _state.update { current ->
+              current.copy(telemetry = current.telemetry.copy(m1 = m1, m2 = m2))
+            }
+          }
         }
       } catch (_: Exception) {
       }

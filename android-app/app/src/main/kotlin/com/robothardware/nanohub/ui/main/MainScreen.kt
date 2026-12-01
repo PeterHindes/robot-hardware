@@ -159,7 +159,7 @@ fun NanoHubAppScreen(
       }
 
       when (selectedTab) {
-        0 -> ViewfinderTab(hostState = hostState, hostLink = hostLink)
+        0 -> ViewfinderTab(state = state, controller = controller, hostState = hostState, hostLink = hostLink)
         1 -> ControlsTab(state = state, controller = controller)
         2 -> FirmwareTab(
           state = state,
@@ -235,6 +235,21 @@ private fun ControlsTab(
       .padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
+    // Robot Drive Control Card (Local USB)
+    Card(
+      modifier = Modifier.fillMaxWidth(),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Robot Drive Control (Local USB)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        RobotDriveControls(
+          state = state,
+          controller = controller,
+          compact = false
+        )
+      }
+    }
+
     // Telemetry Card
     Card(
       modifier = Modifier.fillMaxWidth(),
