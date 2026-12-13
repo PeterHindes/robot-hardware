@@ -40,10 +40,10 @@ COMMAND_REACTIONS: Dict[str, Tuple[str, str]] = {
     "MODE DRIVE": ("excited", "Drive mode active! Ready to move."),
     "MODE EMOTION": ("awake", "Emotion mode active! Checking in with you."),
     # DRIVE mode commands
-    "MOVE FORWARD": ("drive_fwd", "Moving forward."),
-    "MOVE BACKWARD": ("drive_back", "Moving backward."),
-    "TURN LEFT": ("drive_left", "Turning left."),
-    "TURN RIGHT": ("drive_right", "Turning right."),
+    "FWD": ("drive_fwd", "Moving forward."),
+    "BACK": ("drive_back", "Moving backward."),
+    "LEFT": ("drive_left", "Turning left."),
+    "RIGHT": ("drive_right", "Turning right."),
     "STOP": ("stop", "Stopping."),
 }
 

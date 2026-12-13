@@ -42,12 +42,12 @@ GESTURE_COMMANDS = {
 }
 
 DRIVE_COMMANDS = {
-    "palm": "MOVE FORWARD",
+    "palm": "FWD",
     "fist": "STOP",
-    "peace": "TURN RIGHT",
-    "one": "TURN LEFT",
+    "peace": "RIGHT",
+    "one": "LEFT",
     "like": None,
-    "dislike": "MOVE BACKWARD",
+    "dislike": "BACK",
     "ok": None,
     "rock": None,
     "call": None,
@@ -152,6 +152,7 @@ class VisionProcessor:
         self.classes: list[str] = []
         self._load_model(Path(model_path))
 
+        self.face_detect_enabled: bool = True  # compatibility flag for host_server.py
         self.mode: str = "EMOTION"             # "EMOTION" or "DRIVE" (toggled by MODE_SWITCH_GESTURE)
         self.current: Optional[str] = None     # last gesture that completed debounce
         self._candidate: Optional[str] = None
@@ -238,6 +239,8 @@ class VisionProcessor:
         return label, conf
 
     def process(self, img_rgb: np.ndarray) -> Tuple[np.ndarray, Optional[str]]:
+        if not self.face_detect_enabled:
+            return img_rgb, None
         out = img_rgb.copy()
         cmd: Optional[str] = None
         gesture: Optional[str] = None
