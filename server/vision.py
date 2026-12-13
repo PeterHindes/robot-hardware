@@ -33,11 +33,11 @@ GESTURE_COMMANDS = {
     "peace": "BLINK 250",
     "one": "BLINK 1000",
     "like": "BLINK 100",
-    "dislike": None,
-    "ok": None,
-    "rock": None,
-    "call": None,
-    "mute": None,
+    "dislike": "BLINK 2000",
+    "ok": "LED TOGGLE",
+    "rock": "BLINK 50",
+    "call": "PING",
+    "mute": "STREAM OFF",
     "no_gesture": None,
 }
 
