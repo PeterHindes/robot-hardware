@@ -22,7 +22,11 @@ from vision import VisionProcessor  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser(description="Webcam gesture recognition demo using VisionProcessor.")
     parser.add_argument("--camera", type=int, default=0, help="OpenCV camera index (default: 0)")
-    parser.add_argument("--mirror", action="store_true", help="Horizontally flip the webcam preview")
+    parser.add_argument(
+        "--no-mirror",
+        action="store_true",
+        help="Disable horizontal flip of the webcam preview (mirrored by default)",
+    )
     parser.add_argument(
         "--threshold",
         type=float,
@@ -47,7 +51,7 @@ def main() -> None:
                 print("Warning: Failed to read frame from webcam.")
                 break
 
-            if args.mirror:
+            if not args.no_mirror:
                 frame_bgr = cv2.flip(frame_bgr, 1)
 
             frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
