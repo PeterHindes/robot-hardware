@@ -204,10 +204,8 @@ class VisionProcessor:
             label = self.classes[int(pred)] if isinstance(pred, (int, np.integer)) and self.classes else str(pred)
             conf = 1.0
 
-        # Open-palm fallback: all 4 fingers extended -> palm even if thumb is tucked
-        if self._is_open_palm(feats) and (
-            (label == "palm" and conf >= 0.40) or label == "no_gesture" or conf < self.confidence_threshold
-        ):
+        # Open-palm fallback: all 4 fingers extended -> palm even if thumb is tucked (when uncertain)
+        if self._is_open_palm(feats) and ((label == "palm" and conf >= 0.40) or conf < self.confidence_threshold):
             if label not in ("ok", "peace", "rock") or conf < self.confidence_threshold:
                 return "palm", max(conf, self.confidence_threshold)
 
