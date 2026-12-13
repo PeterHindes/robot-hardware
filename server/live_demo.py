@@ -16,6 +16,7 @@ SERVER_DIR = Path(__file__).resolve().parent
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
+from moodbot_companion import MoodBotCompanion  # noqa: E402
 from vision import VisionProcessor  # noqa: E402
 
 
@@ -33,9 +34,12 @@ def main() -> None:
         default=0.85,
         help="Confidence threshold below which frames count as no_gesture (default: 0.85)",
     )
+    parser.add_argument("--no-face", action="store_true", help="Disable the MoodBot animated face window")
+    parser.add_argument("--no-voice", action="store_true", help="Disable offline pyttsx3 voice feedback")
     args = parser.parse_args()
 
     processor = VisionProcessor(confidence_threshold=args.threshold)
+    companion = MoodBotCompanion(enable_voice=not args.no_voice)
     mode = "ML model" if processor.model is not None else "Rule-based fallback"
     print(f"VisionProcessor initialized ({mode}). Opening camera {args.camera} ... Press 'q' to quit.")
 
@@ -61,6 +65,7 @@ def main() -> None:
             if serial_cmd:
                 flash_cmd = serial_cmd
                 flash_frames = 18
+                companion.handle_command(serial_cmd)
                 print(
                     f"[{processor.mode}] [SERIAL CMD] {serial_cmd} "
                     f"(gesture={processor.last_gesture}, conf={processor.last_confidence:.2f})"
@@ -103,10 +108,13 @@ def main() -> None:
             )
 
             cv2.imshow(window_name, display_bgr)
+            if not args.no_face:
+                cv2.imshow("MoodBot Face", companion.render(mode=processor.mode))
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), ord("Q")):
                 break
     finally:
+        companion.close()
         cap.release()
         cv2.destroyAllWindows()
 
