@@ -171,6 +171,16 @@ class VisionProcessor:
         index_pip_dist = float(np.linalg.norm(pts[6]))
         return index_tip_dist > index_pip_dist * 1.10
 
+    def _is_closed_fist(self, feats: np.ndarray) -> bool:
+        """Return True when all four fingers are curled and the thumb is tucked in (works from side angles)."""
+        pts = feats.reshape(21, 2)
+        for tip_idx, pip_idx in ((8, 6), (12, 10), (16, 14), (20, 18)):
+            if float(np.linalg.norm(pts[tip_idx])) > float(np.linalg.norm(pts[pip_idx])) * 1.02:
+                return False
+        d_thumb_index = float(np.linalg.norm(pts[4] - pts[6]))
+        d_thumb_middle = float(np.linalg.norm(pts[4] - pts[10]))
+        return min(d_thumb_index, d_thumb_middle) < 0.65
+
     def _predict_ml(self, landmarks: Sequence[Sequence[float]]) -> Tuple[str, float]:
         feats = landmarks_to_features(landmarks)
         if feats is None:
@@ -185,6 +195,14 @@ class VisionProcessor:
             pred = self.model.predict(x)[0]
             label = self.classes[int(pred)] if isinstance(pred, (int, np.integer)) and self.classes else str(pred)
             conf = 1.0
+
+        # Side-angle fist fallback: no fingers sticking out & thumb tucked -> fist
+        if self._is_closed_fist(feats) and (
+            (label == "fist" and conf >= 0.40) or label == "no_gesture" or conf < self.confidence_threshold
+        ):
+            if label not in ("like", "dislike", "call", "ok"):
+                return "fist", max(conf, self.confidence_threshold)
+
         if conf < self.confidence_threshold or not self._passes_geometry_guard(label, feats):
             return "no_gesture", conf
         return label, conf
