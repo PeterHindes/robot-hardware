@@ -14,14 +14,16 @@ import cv2
 import numpy as np
 
 try:
+    import pythoncom
+    import win32com.client
+except ImportError:
+    pythoncom = None
+    win32com = None
+
+try:
     import pyttsx3
 except ImportError:
     pyttsx3 = None
-
-try:
-    import pythoncom
-except ImportError:
-    pythoncom = None
 
 
 # (gesture, mode) or serial_cmd -> (expression_name, spoken_line)
@@ -69,10 +71,11 @@ _ACCENT_COLORS: Dict[str, Tuple[int, int, int]] = {
 
 
 class VoiceSpeaker:
-    """Non-blocking offline TTS speaker using pyttsx3 on a background thread."""
+    """Non-blocking offline TTS speaker using Windows SAPI5 (or pyttsx3 fallback)."""
 
     def __init__(self, enabled: bool = True, rate: int = 170) -> None:
-        self.enabled = enabled and (pyttsx3 is not None)
+        has_backend = (win32com is not None) or (pyttsx3 is not None)
+        self.enabled = enabled and has_backend
         self.rate = rate
         self._queue: queue.Queue[Optional[str]] = queue.Queue(maxsize=2)
         self._thread: Optional[threading.Thread] = None
@@ -83,17 +86,27 @@ class VoiceSpeaker:
     def _worker(self) -> None:
         if pythoncom is not None:
             pythoncom.CoInitialize()
+        sapi = None
         engine = None
         try:
-            engine = pyttsx3.init()
-            engine.setProperty("rate", self.rate)
+            if win32com is not None:
+                sapi = win32com.client.Dispatch("SAPI.SpVoice")
+                # Map wpm (~170) to SAPI Rate (-10..10, 0 is normal ~180 wpm)
+                sapi.Rate = max(-10, min(10, int(round((self.rate - 170) / 15))))
+            elif pyttsx3 is not None:
+                engine = pyttsx3.init()
+                engine.setProperty("rate", self.rate)
+
             while True:
                 text = self._queue.get()
                 if text is None:
                     break
                 try:
-                    engine.say(text)
-                    engine.runAndWait()
+                    if sapi is not None:
+                        sapi.Speak(text)
+                    elif engine is not None:
+                        engine.say(text)
+                        engine.runAndWait()
                 except Exception:
                     pass
         except Exception:
