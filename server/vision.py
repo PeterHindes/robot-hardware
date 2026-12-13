@@ -181,6 +181,14 @@ class VisionProcessor:
         d_thumb_middle = float(np.linalg.norm(pts[4] - pts[10]))
         return min(d_thumb_index, d_thumb_middle) < 0.65
 
+    def _is_open_palm(self, feats: np.ndarray) -> bool:
+        """Return True when all four non-thumb fingers are extended (works even if thumb is tucked)."""
+        pts = feats.reshape(21, 2)
+        for tip_idx, pip_idx in ((8, 6), (12, 10), (16, 14), (20, 18)):
+            if float(np.linalg.norm(pts[tip_idx])) <= float(np.linalg.norm(pts[pip_idx])) * 1.15:
+                return False
+        return True
+
     def _predict_ml(self, landmarks: Sequence[Sequence[float]]) -> Tuple[str, float]:
         feats = landmarks_to_features(landmarks)
         if feats is None:
@@ -195,6 +203,13 @@ class VisionProcessor:
             pred = self.model.predict(x)[0]
             label = self.classes[int(pred)] if isinstance(pred, (int, np.integer)) and self.classes else str(pred)
             conf = 1.0
+
+        # Open-palm fallback: all 4 fingers extended -> palm even if thumb is tucked
+        if self._is_open_palm(feats) and (
+            (label == "palm" and conf >= 0.40) or label == "no_gesture" or conf < self.confidence_threshold
+        ):
+            if label not in ("ok", "peace", "rock") or conf < self.confidence_threshold:
+                return "palm", max(conf, self.confidence_threshold)
 
         # Side-angle fist fallback: no fingers sticking out & thumb tucked -> fist
         if self._is_closed_fist(feats) and (
