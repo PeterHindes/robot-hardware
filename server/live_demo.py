@@ -44,6 +44,8 @@ def main() -> None:
         raise SystemExit(f"Error: Could not open webcam at index {args.camera}.")
 
     window_name = "Robot Gesture Demo (press q to quit)"
+    flash_cmd = ""
+    flash_frames = 0
     try:
         while True:
             ok, frame_bgr = cap.read()
@@ -57,7 +59,12 @@ def main() -> None:
             frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
             annotated_rgb, serial_cmd = processor.process(frame_rgb)
             if serial_cmd:
-                print(f"[SERIAL CMD] {serial_cmd} (gesture={processor.last_gesture}, conf={processor.last_confidence:.2f})")
+                flash_cmd = serial_cmd
+                flash_frames = 18
+                print(
+                    f"[{processor.mode}] [SERIAL CMD] {serial_cmd} "
+                    f"(gesture={processor.last_gesture}, conf={processor.last_confidence:.2f})"
+                )
 
             display_bgr = cv2.cvtColor(annotated_rgb, cv2.COLOR_RGB2BGR)
 
@@ -65,21 +72,32 @@ def main() -> None:
             conf_txt = f"{processor.last_confidence:.2f}"
             cmd_txt = serial_cmd or f"(last: {processor.last_cmd or 'None'})"
             h = display_bgr.shape[0]
+            if flash_frames > 0:
+                flash_frames -= 1
+                cv2.putText(
+                    display_bgr,
+                    f"SENT: {flash_cmd}",
+                    (12, 62),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.85,
+                    (0, 215, 255),
+                    2,
+                )
             cv2.putText(
                 display_bgr,
-                f"Pred: {gesture_txt}  Conf: {conf_txt}  Serial: {cmd_txt}",
+                f"Mode: {processor.mode}  Pred: {gesture_txt} ({conf_txt})  Serial: {cmd_txt}",
                 (12, h - 38),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
+                0.55,
                 (255, 255, 255),
                 2,
             )
             cv2.putText(
                 display_bgr,
-                "Press 'q' to quit",
+                "Show 'rock' to toggle EMOTION/DRIVE mode | Press 'q' to quit",
                 (12, h - 14),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.55,
+                0.5,
                 (200, 200, 200),
                 1,
             )

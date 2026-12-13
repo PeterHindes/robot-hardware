@@ -35,11 +35,27 @@ GESTURE_COMMANDS = {
     "like": "BLINK 100",
     "dislike": "BLINK 2000",
     "ok": "LED TOGGLE",
-    "rock": "BLINK 50",
+    "rock": None,
     "call": "PING",
     "mute": "STREAM OFF",
     "no_gesture": None,
 }
+
+DRIVE_COMMANDS = {
+    "palm": "MOVE FORWARD",
+    "fist": "STOP",
+    "peace": "TURN RIGHT",
+    "one": "TURN LEFT",
+    "like": None,
+    "dislike": "MOVE BACKWARD",
+    "ok": None,
+    "rock": None,
+    "call": None,
+    "mute": None,
+    "no_gesture": None,
+}
+
+MODE_SWITCH_GESTURE = "rock"
 
 MODEL_PATH = Path(__file__).resolve().parent / "gesture_model.joblib"
 CONFIDENCE_THRESHOLD = 0.85
@@ -136,6 +152,7 @@ class VisionProcessor:
         self.classes: list[str] = []
         self._load_model(Path(model_path))
 
+        self.mode: str = "EMOTION"             # "EMOTION" or "DRIVE" (toggled by MODE_SWITCH_GESTURE)
         self.current: Optional[str] = None     # last gesture that completed debounce
         self._candidate: Optional[str] = None
         self._streak = 0
@@ -263,12 +280,18 @@ class VisionProcessor:
                 self._candidate, self._streak = gesture, 1
             if self._streak >= STABLE_FRAMES and gesture != self.current:
                 self.current = gesture
-                cmd = GESTURE_COMMANDS.get(gesture)
+                if gesture == MODE_SWITCH_GESTURE:
+                    self.mode = "DRIVE" if self.mode == "EMOTION" else "EMOTION"
+                    cmd = f"MODE {self.mode}"
+                else:
+                    cmd_map = DRIVE_COMMANDS if self.mode == "DRIVE" else GESTURE_COMMANDS
+                    cmd = cmd_map.get(gesture)
                 if cmd:
                     self.last_cmd = cmd
 
         conf_txt = f" ({conf:.2f})" if gesture is not None else ""
-        mode_txt = "ML" if self.model is not None else "Rule"
-        label = f"[{mode_txt}] Gesture: {gesture or '-'}{conf_txt}   Cmd: {self.last_cmd or '-'}"
-        cv2.putText(out, label, (12, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 230, 118), 2)
+        engine_txt = "ML" if self.model is not None else "Rule"
+        label = f"[{self.mode}|{engine_txt}] Gesture: {gesture or '-'}{conf_txt}   Cmd: {self.last_cmd or '-'}"
+        color = (255, 165, 0) if self.mode == "DRIVE" else (0, 230, 118)
+        cv2.putText(out, label, (12, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.62, color, 2)
         return out, cmd
