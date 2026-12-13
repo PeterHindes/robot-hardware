@@ -21,6 +21,42 @@ DEFAULT_FEATURES = TRAINING_DIR / "data" / "features.npz"
 DEFAULT_MODEL_OUT = SERVER_DIR / "gesture_model.joblib"
 
 
+def augment_landmarks(X: np.ndarray, y: np.ndarray, seed: int = 42) -> tuple[np.ndarray, np.ndarray]:
+    """Create one mildly tilted/foreshortened copy per sample to improve side-angle robustness (e.g. fist).
+
+    Uses small rotations (+/-25 deg) so orientation-dependent gestures (like vs dislike) never overlap.
+    """
+    rng = np.random.default_rng(seed)
+    pts = X.reshape(-1, 21, 2).copy()
+    n = len(pts)
+
+    # Mild horizontal foreshortening (simulates turning hand slightly sideways)
+    x_scale = rng.uniform(0.65, 1.0, size=(n, 1))
+    pts[:, :, 0] *= x_scale
+
+    # Mild 2D rotation (+/- 25 degrees)
+    angles = rng.uniform(-np.deg2rad(25.0), np.deg2rad(25.0), size=n)
+    cos_a = np.cos(angles)[:, None]
+    sin_a = np.sin(angles)[:, None]
+    rx = pts[:, :, 0] * cos_a - pts[:, :, 1] * sin_a
+    ry = pts[:, :, 0] * sin_a + pts[:, :, 1] * cos_a
+    pts[:, :, 0] = rx
+    pts[:, :, 1] = ry
+
+    # Re-normalize by palm size (wrist=0 -> middle_mcp=9) and chirality cross >= 0
+    palm_sizes = np.linalg.norm(pts[:, 9, :], axis=1, keepdims=True)
+    valid = palm_sizes[:, 0] > 1e-6
+    pts = pts[valid] / palm_sizes[valid][:, :, None]
+    y_aug = y[valid]
+
+    cross = pts[:, 5, 0] * pts[:, 17, 1] - pts[:, 5, 1] * pts[:, 17, 0]
+    flip_mask = cross < 0.0
+    pts[flip_mask, :, 0] = -pts[flip_mask, :, 0]
+
+    X_aug = pts.reshape(-1, 42).astype(np.float32)
+    return np.vstack([X, X_aug]), np.concatenate([y, y_aug])
+
+
 def build_candidates(seed: int = 42) -> dict[str, object]:
     return {
         "LogisticRegression": make_pipeline(
@@ -65,6 +101,8 @@ def main() -> None:
     classes = [str(c) for c in data["classes"]]
 
     print(f"Loaded {args.features}: train={X_train.shape}, val={X_val.shape}, classes={len(classes)}")
+    X_train, y_train = augment_landmarks(X_train, y_train, seed=args.seed)
+    print(f"After tilt/yaw augmentation: train={X_train.shape}")
 
     candidates = build_candidates(seed=args.seed)
     results: list[tuple[str, float, float, float, object]] = []

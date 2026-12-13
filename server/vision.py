@@ -42,7 +42,7 @@ GESTURE_COMMANDS = {
 }
 
 MODEL_PATH = Path(__file__).resolve().parent / "gesture_model.joblib"
-CONFIDENCE_THRESHOLD = 0.7
+CONFIDENCE_THRESHOLD = 0.85
 STABLE_FRAMES = 5   # same gesture this many frames in a row before a command is sent
 LOST_FRAMES = 15    # frames without a hand before the gesture resets to "none"
 
@@ -162,6 +162,15 @@ class VisionProcessor:
             self.model = None
             self.classes = []
 
+    def _passes_geometry_guard(self, label: str, feats: np.ndarray) -> bool:
+        """Reject obvious false positives (e.g. curved 'zero' hand predicted as 'mute'/'one')."""
+        if label not in ("one", "mute"):
+            return True
+        pts = feats.reshape(21, 2)
+        index_tip_dist = float(np.linalg.norm(pts[8]))
+        index_pip_dist = float(np.linalg.norm(pts[6]))
+        return index_tip_dist > index_pip_dist * 1.10
+
     def _predict_ml(self, landmarks: Sequence[Sequence[float]]) -> Tuple[str, float]:
         feats = landmarks_to_features(landmarks)
         if feats is None:
@@ -176,7 +185,7 @@ class VisionProcessor:
             pred = self.model.predict(x)[0]
             label = self.classes[int(pred)] if isinstance(pred, (int, np.integer)) and self.classes else str(pred)
             conf = 1.0
-        if conf < self.confidence_threshold:
+        if conf < self.confidence_threshold or not self._passes_geometry_guard(label, feats):
             return "no_gesture", conf
         return label, conf
 

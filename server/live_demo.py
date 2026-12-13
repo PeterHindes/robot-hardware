@@ -30,8 +30,8 @@ def main() -> None:
     parser.add_argument(
         "--threshold",
         type=float,
-        default=0.7,
-        help="Confidence threshold below which frames count as no_gesture (default: 0.7)",
+        default=0.85,
+        help="Confidence threshold below which frames count as no_gesture (default: 0.85)",
     )
     args = parser.parse_args()
 
