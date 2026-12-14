@@ -140,10 +140,10 @@ class VisionProcessor:
         if mp is not None:
             self.hands = mp.solutions.hands.Hands(
                 static_image_mode=False,
-                max_num_hands=1,
+                max_num_hands=2,
                 model_complexity=0,
-                min_detection_confidence=0.6,
-                min_tracking_confidence=0.5,
+                min_detection_confidence=0.7,
+                min_tracking_confidence=0.6,
             )
         self._draw = mp.solutions.drawing_utils if mp else None
         self._conn = mp.solutions.hands.HAND_CONNECTIONS if mp else None
@@ -255,16 +255,29 @@ class VisionProcessor:
 
         res = self.hands.process(img_rgb)
         if res.multi_hand_landmarks:
-            hand = res.multi_hand_landmarks[0]
-            self._draw.draw_landmarks(out, hand, self._conn)
+            best_hand = res.multi_hand_landmarks[0]
+            best_gesture: Optional[str] = None
+            best_conf: float = -1.0
+
             if self.model is not None:
-                norm_pts = [(p.x, p.y) for p in hand.landmark]
-                gesture, conf = self._predict_ml(norm_pts)
+                # If 2 hands are visible (e.g. one holding a phone), prefer an active non-no_gesture hand.
+                for candidate in res.multi_hand_landmarks:
+                    norm_pts = [(p.x, p.y) for p in candidate.landmark]
+                    g, c = self._predict_ml(norm_pts)
+                    score = (1.0 if g != "no_gesture" else 0.0) + c
+                    if score > best_conf:
+                        best_conf = score
+                        best_hand = candidate
+                        best_gesture = g
+                        conf = c
+                gesture = best_gesture
             else:
                 h, w = img_rgb.shape[:2]
-                pts = [(p.x * w, p.y * h) for p in hand.landmark]
+                pts = [(p.x * w, p.y * h) for p in best_hand.landmark]
                 gesture = classify_gesture(pts)
                 conf = 1.0 if gesture and gesture != "no_gesture" else 0.0
+
+            self._draw.draw_landmarks(out, best_hand, self._conn)
             self._lost = 0
         else:
             self._lost += 1
